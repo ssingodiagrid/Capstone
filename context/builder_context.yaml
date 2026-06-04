@@ -1,0 +1,221 @@
+# ============================================================
+# builder_context.yaml
+# AI Harness V1 — Builder Skill Domain Context
+# Used by: skills/builder_skill.py
+# Purpose: Ground the LLM in valid PlantSim object types,
+#          topology rules, naming conventions, and constraints.
+# ============================================================
+
+version: "1.0"
+target_software: "Siemens Plant Simulation 2302"
+
+# ------------------------------------------------------------
+# OBJECT TYPES
+# Every object type the Builder is allowed to place in a plan.
+# ------------------------------------------------------------
+object_types:
+
+  SingleProc:
+    description: >
+      A single-process workstation. Processes one entity at a time.
+      The most common station type on a production line.
+    use_when:
+      - A station performs a sequential operation (drilling, assembly, welding)
+      - Only one part is processed at a time
+    default_properties:
+      cycle_time: 30
+      setup_time: 0
+      capacity: 1
+      failure_rate: 0.0
+    roles:
+      - assembly
+      - inspection
+      - welding
+      - painting
+      - drilling
+
+  ParallelProc:
+    description: >
+      A multi-process workstation. Processes multiple entities simultaneously.
+    use_when:
+      - Multiple identical operations happen in parallel
+      - Throughput must match a high-speed upstream station
+    default_properties:
+      cycle_time: 30
+      capacity: 3
+      failure_rate: 0.0
+
+  Buffer:
+    description: >
+      A FIFO queue between stations. Decouples upstream and downstream throughput.
+    use_when:
+      - Stations have different cycle times (difference > 10 seconds)
+      - A station is prone to failure
+      - User explicitly requests buffers
+    default_properties:
+      capacity: 10
+      strategy: FIFO
+    naming_rule: "Buffer_<upstream_station>_<downstream_station>"
+
+  Source:
+    description: >
+      Generates entities (parts, products) into the simulation.
+      Every model must have exactly one Source as the first node.
+    default_properties:
+      inter_arrival_time: 30
+      entity_type: "Part"
+    count: 1
+    position: first
+
+  Drain:
+    description: >
+      Destroys entities that have completed processing. Acts as the sink.
+      Every model must have exactly one Drain as the last node.
+    count: 1
+    position: last
+
+  AGV:
+    description: >
+      Automated Guided Vehicle. Transports entities between stations
+      when conveyors are not used.
+    use_when:
+      - User explicitly requests AGV transport
+      - Layout is non-linear (workshop, job shop)
+    default_properties:
+      speed: 1.0
+      load_time: 5
+      unload_time: 5
+      route: []
+    naming_rule: "AGV_<N>"
+
+  Fork:
+    description: >
+      Splits the flow into multiple parallel branches.
+    use_when:
+      - topology is "parallel" or "branching"
+    naming_rule: "Fork_<N>"
+
+  Merge:
+    description: >
+      Combines multiple upstream flows into a single downstream path.
+    use_when:
+      - topology is "parallel" or "merge"
+    naming_rule: "Merge_<N>"
+
+# ------------------------------------------------------------
+# TOPOLOGY PATTERNS
+# ------------------------------------------------------------
+topology_patterns:
+
+  linear:
+    description: >
+      Stations arranged in a single sequential chain.
+      Source → S1 → S2 → ... → Sn → Drain
+    use_when:
+      - User says "assembly line", "production line", "sequential"
+      - No branching or parallel paths mentioned
+    buffer_placement: between_stations_if_cycle_times_differ
+
+  parallel:
+    description: >
+      Multiple identical lines running in parallel.
+      Source → [Fork] → Line_A & Line_B → [Merge] → Drain
+    use_when:
+      - User mentions "parallel", "redundant", "two lines"
+    requires:
+      - Fork object (named Fork_1)
+      - Merge object (named Merge_1)
+
+  branching:
+    description: >
+      Flow splits after a station; each branch leads to different processing.
+    use_when:
+      - User mentions "routing", "variants", "product types", "branching"
+    requires:
+      - Routing logic or attribute-based routing
+
+  merge:
+    description: >
+      Two upstream flows join into a single downstream station.
+    use_when:
+      - User mentions "merge", "combine", "join"
+
+# ------------------------------------------------------------
+# BUFFER RULES
+# ------------------------------------------------------------
+buffer_rules:
+  insert_between_stations_when:
+    - cycle_time_difference_exceeds: 10    # seconds
+    - station_has_failure_rate_above: 0.05
+    - user_explicitly_requests: true
+  default_capacity: 10
+  max_capacity: 100
+  naming: "Buffer_<from>_<to>"
+  position: immediately_after_upstream_station
+
+# ------------------------------------------------------------
+# AGV RULES
+# ------------------------------------------------------------
+agv_rules:
+  min_agvs_for_single_line: 1
+  speed_default: 1.0
+  route_format: list_of_station_names
+  add_when:
+    - user_mentions_agv: true
+    - topology: "parallel"
+    - topology: "branching"
+
+# ------------------------------------------------------------
+# NAMING CONVENTIONS
+# All object names must follow these patterns exactly.
+# ------------------------------------------------------------
+naming_conventions:
+  station:       "Station_<N>"
+  buffer:        "Buffer_<from>_<to>"
+  agv:           "AGV_<N>"
+  source:        "Source"
+  drain:         "Drain"
+  parallel_proc: "ParallelStation_<N>"
+  fork:          "Fork_<N>"
+  merge:         "Merge_<N>"
+  qc_station:    "QC_Station_<N>"
+  rules:
+    - use_underscore_not_hyphen: true
+    - no_spaces: true
+    - sequential_numbering_starts_at: 1
+
+# ------------------------------------------------------------
+# PLANTSIM CONSTRAINTS
+# Hard limits the Builder must never exceed.
+# ------------------------------------------------------------
+plantsim_constraints:
+  max_stations_per_line: 50
+  max_buffers_per_model: 100
+  max_agvs: 20
+  source_count: 1
+  drain_count: 1
+  min_stations: 1
+  model_root_path: ".Models.Frame"
+
+# ------------------------------------------------------------
+# OUTPUT FORMAT
+# The exact JSON structure the Builder must produce.
+# ------------------------------------------------------------
+output_format:
+  required_keys:
+    - stations
+    - buffers
+    - connections
+  optional_keys:
+    - meta
+  meta_fields:
+    - description
+    - topology
+    - generated_at
+    - prompt
+  station_required_fields:
+    - name
+    - type
+  connection_required_fields:
+    - from
+    - to

@@ -1,0 +1,102 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://ai-harness/schemas/simulation_schema/v1",
+  "title": "SimulationPlan",
+  "description": "Intermediate representation produced by BuilderSkill and consumed by CoderSkill.",
+  "version": "1.0",
+  "type": "object",
+  "required": ["stations", "buffers", "connections"],
+  "additionalProperties": false,
+
+  "properties": {
+
+    "meta": {
+      "type": "object",
+      "description": "Optional metadata about this plan.",
+      "additionalProperties": false,
+      "properties": {
+        "description":    { "type": "string" },
+        "topology":       { "type": "string", "enum": ["linear", "parallel", "branching", "merge"] },
+        "generated_at":   { "type": "string" },
+        "prompt":         { "type": "string" },
+        "schema_version": { "type": "string" }
+      }
+    },
+
+    "stations": {
+      "type": "array",
+      "description": "All processing nodes in the simulation.",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "type"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["SingleProc", "ParallelProc", "Buffer", "Source", "Drain", "AGV", "Fork", "Merge"]
+          },
+          "cycle_time":         { "type": "number",  "minimum": 0 },
+          "capacity":           { "type": "integer", "minimum": 1 },
+          "role":               { "type": "string" },
+          "setup_time":         { "type": "number",  "minimum": 0 },
+          "failure_rate":       { "type": "number",  "minimum": 0, "maximum": 1 },
+          "inter_arrival_time": { "type": "number",  "minimum": 0 },
+          "speed":              { "type": "number",  "minimum": 0 },
+          "route": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+
+    "buffers": {
+      "type": "array",
+      "description": "Standalone buffer objects (separate from stations array).",
+      "items": {
+        "type": "object",
+        "required": ["name", "capacity"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "strategy": {
+            "type": "string",
+            "enum": ["FIFO", "LIFO", "RANDOM"]
+          }
+        }
+      }
+    },
+
+    "connections": {
+      "type": "array",
+      "description": "Directed edges defining material flow between objects.",
+      "items": {
+        "type": "object",
+        "required": ["from", "to"],
+        "additionalProperties": false,
+        "properties": {
+          "from": { "type": "string", "minLength": 1 },
+          "to":   { "type": "string", "minLength": 1 },
+          "type": {
+            "type": "string",
+            "enum": ["CONNECTED_TO", "AGV_ROUTE", "BRANCH", "MERGE"]
+          }
+        }
+      }
+    }
+  }
+}

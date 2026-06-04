@@ -1,0 +1,259 @@
+# ============================================================
+# coder_context.yaml
+# AI Harness V1 — Coder Skill Domain Context
+# Used by: skills/coder_skill.py
+# Purpose: Ground the LLM in valid SimTalk syntax, object
+#          creation APIs, connection patterns, and method templates.
+# ============================================================
+
+version: "1.0"
+simtalk_version: "2019.1"
+target_software: "Siemens Plant Simulation 2302"
+
+# ------------------------------------------------------------
+# SIMTALK LANGUAGE BASICS
+# ------------------------------------------------------------
+language_rules:
+  - "Variables declared with: var <name> := <value>;"
+  - "Assignment operator: :="
+  - "Statement terminator: ;"
+  - "String literals use double quotes: \"Station_1\""
+  - "Comments start with: --"
+  - "Case sensitive: true"
+  - "Method block structure: method <Name> ... end;"
+
+# ------------------------------------------------------------
+# OBJECT CREATION SYNTAX
+# Model root is always: .Models.Frame
+# ------------------------------------------------------------
+object_creation:
+
+  SingleProc:
+    template: |
+      var {var_name} := .Models.Frame.createObject("SingleProc");
+      {var_name}.name := "{obj_name}";
+      {var_name}.cycleTime := {cycle_time};
+    var_naming: "s{n}"
+    properties:
+      cycleTime: "number (seconds)"
+      setupTime: "number (seconds)"
+      capacity: "integer"
+
+  ParallelProc:
+    template: |
+      var {var_name} := .Models.Frame.createObject("ParallelProc");
+      {var_name}.name := "{obj_name}";
+      {var_name}.cycleTime := {cycle_time};
+      {var_name}.capacity := {capacity};
+    var_naming: "pp{n}"
+
+  Buffer:
+    template: |
+      var {var_name} := .Models.Frame.createObject("Buffer");
+      {var_name}.name := "{obj_name}";
+      {var_name}.capacity := {capacity};
+    var_naming: "buf{n}"
+    properties:
+      capacity: "integer"
+
+  Source:
+    template: |
+      var {var_name} := .Models.Frame.createObject("Source");
+      {var_name}.name := "Source";
+      {var_name}.interArrivalTime := {inter_arrival_time};
+    var_naming: "src"
+
+  Drain:
+    template: |
+      var {var_name} := .Models.Frame.createObject("Drain");
+      {var_name}.name := "Drain";
+    var_naming: "drn"
+
+  AGV:
+    template: |
+      var {var_name} := .Models.Frame.createObject("TransportAgent");
+      {var_name}.name := "{obj_name}";
+      {var_name}.speed := {speed};
+    var_naming: "agv{n}"
+
+  Fork:
+    template: |
+      var {var_name} := .Models.Frame.createObject("Fork");
+      {var_name}.name := "{obj_name}";
+    var_naming: "fork{n}"
+
+  Merge:
+    template: |
+      var {var_name} := .Models.Frame.createObject("Merge");
+      {var_name}.name := "{obj_name}";
+    var_naming: "merge{n}"
+
+# ------------------------------------------------------------
+# CONNECTION SYNTAX
+# ------------------------------------------------------------
+connection_syntax:
+  simple_successor: |
+    -- Connect {from_var} -> {to_var}
+    {from_var}.successor := {to_var};
+
+  rules:
+    - "Use .successor to connect one station to the next"
+    - "Source always connects to the first station or buffer"
+    - "Drain is the final successor in the chain"
+    - "Do NOT set .predecessor — Plant Simulation infers it"
+    - "All .successor assignments must use variable references, not string names"
+    - "Connections must follow the order defined in the connections array"
+
+# ------------------------------------------------------------
+# METHOD TEMPLATES
+# ------------------------------------------------------------
+method_templates:
+
+  init_method:
+    description: >
+      Called at simulation start. Creates all objects and wires connections.
+      This is the primary generated method containing all object creation.
+    template: |
+      method Init
+        -- Object Creation
+        {object_creation_block}
+
+        -- Connections
+        {connections_block}
+      end;
+
+  on_sim_start:
+    description: "Called when simulation run begins."
+    template: |
+      method OnSimStart
+        -- Reset counters or initialize state here
+      end;
+
+  on_entity_enter:
+    description: "Fires when a part enters a station."
+    template: |
+      method OnEnter (theObject: Object)
+        -- theObject is the entity entering this station
+      end;
+
+# ------------------------------------------------------------
+# ROUTING TEMPLATES
+# ------------------------------------------------------------
+routing_templates:
+
+  sequential:
+    description: "Simple A -> B -> C chain using .successor"
+    template: |
+      {a}.successor := {b};
+      {b}.successor := {c};
+
+  table_routing:
+    description: >
+      Use a routing table object when parts must be sent to
+      different stations based on an attribute.
+    template: |
+      var rt := .Models.Frame.createObject("TableFile");
+      rt.name := "RoutingTable";
+      -- Populate routing table rows based on part type
+
+  attribute_routing:
+    description: "Route based on a custom entity attribute inside OnExit method."
+    template: |
+      method OnExit (theEntity: Object)
+        if theEntity.partType = "TypeA" then
+          self.successor := stationA;
+        else
+          self.successor := stationB;
+        end;
+      end;
+
+# ------------------------------------------------------------
+# PROPERTY SETTER PATTERNS
+# ------------------------------------------------------------
+property_setters:
+  set_name:           "{var}.name := \"{name}\";"
+  set_cycle_time:     "{var}.cycleTime := {value};"
+  set_capacity:       "{var}.capacity := {value};"
+  set_inter_arrival:  "{var}.interArrivalTime := {value};"
+  set_speed:          "{var}.speed := {value};"
+  set_successor:      "{var}.successor := {target_var};"
+
+# ------------------------------------------------------------
+# FULL EXAMPLE — 3-Station Linear Line
+# The Coder must produce output matching this exact style.
+# ------------------------------------------------------------
+example_output:
+  prompt: "Create a 3-station linear assembly line with buffers"
+  simtalk: |
+    method Init
+      -- Object Creation
+      var src   := .Models.Frame.createObject("Source");
+      src.name  := "Source";
+      src.interArrivalTime := 30;
+
+      var s1    := .Models.Frame.createObject("SingleProc");
+      s1.name   := "Station_1";
+      s1.cycleTime := 30;
+
+      var buf1  := .Models.Frame.createObject("Buffer");
+      buf1.name := "Buffer_Station_1_Station_2";
+      buf1.capacity := 10;
+
+      var s2    := .Models.Frame.createObject("SingleProc");
+      s2.name   := "Station_2";
+      s2.cycleTime := 30;
+
+      var buf2  := .Models.Frame.createObject("Buffer");
+      buf2.name := "Buffer_Station_2_Station_3";
+      buf2.capacity := 10;
+
+      var s3    := .Models.Frame.createObject("SingleProc");
+      s3.name   := "Station_3";
+      s3.cycleTime := 30;
+
+      var drn   := .Models.Frame.createObject("Drain");
+      drn.name  := "Drain";
+
+      -- Connections
+      src.successor  := s1;
+      s1.successor   := buf1;
+      buf1.successor := s2;
+      s2.successor   := buf2;
+      buf2.successor := s3;
+      s3.successor   := drn;
+    end;
+
+# ------------------------------------------------------------
+# NAMING CONVENTIONS (mirrors builder_context.yaml)
+# ------------------------------------------------------------
+naming_conventions:
+  station_var:  "s{n}"
+  buffer_var:   "buf{n}"
+  source_var:   "src"
+  drain_var:    "drn"
+  agv_var:      "agv{n}"
+  fork_var:     "fork{n}"
+  merge_var:    "merge{n}"
+  object_type_map:
+    SingleProc:   "SingleProc"
+    ParallelProc: "ParallelProc"
+    Buffer:       "Buffer"
+    Source:       "Source"
+    Drain:        "Drain"
+    AGV:          "TransportAgent"
+    Fork:         "Fork"
+    Merge:        "Merge"
+
+# ------------------------------------------------------------
+# VALIDATION RULES
+# Rules checked by utils/simtalk_validator.py
+# ------------------------------------------------------------
+validation_rules:
+  - "Every createObject() call must assign to a variable"
+  - "Every .successor LHS must be a declared variable"
+  - "Every .successor RHS must be a declared variable"
+  - "Source must appear before any processing station"
+  - "Drain must appear after all processing stations"
+  - "All successor assignments use variable references, not string names"
+  - "method and end; blocks must be balanced"
+  - "Output must not be empty"

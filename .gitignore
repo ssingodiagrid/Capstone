@@ -1,0 +1,29 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.env
+.env.example
+outputs/
+.DS_Store
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Sensitive files and directories
+*.log
+*.key
+*.pem
+secrets.*
+credentials.json
+client_secret.json
+
+# IDEs and local configs
+.vscode/
+.idea/
+
+# Local databases and generated state
+Knowledge Graph/data/dummy_factory.json
+*.db
+*.sqlite3
